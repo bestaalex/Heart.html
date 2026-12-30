@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Te amo, Norman</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;
+    background:#000}
+  #alex{position:fixed;right:12px;bottom:calc(8px + env(safe-area-inset-bottom,0px));color:#fff;opacity:.28;font:italic 13px Georgia,serif;letter-spacing:2px}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Corazón anatómico 3D giratorio hecho con Te amo, con un corazón rosa y el nombre Norman dentro"></canvas>
+<div id="alex">Alex</div>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const calma = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W, H, S, DPR, nombre = [];
+
+function lienzo(w,h){ const m=document.createElement('canvas'); m.width=w; m.height=h; return [m,m.getContext('2d')]; }
+function palabraSprite(texto,color){
+  const [m,t]=lienzo(texto==='Norman'?130:120,42);
+  t.font='bold 32px Georgia, serif'; t.fillStyle=color; t.textAlign='center'; t.textBaseline='middle';
+  t.fillText(texto,m.width/2,21); return m;
+}
+// Esferas y palabras sombreadas en 20 niveles de luz
+function paleta(tono,sat){
+  return Array.from({length:20},(_,i)=>{
+    const L=7+i*2.6, [m,t]=lienzo(48,48), gr=t.createRadialGradient(24,24,2,24,24,24);
+    gr.addColorStop(0,`hsl(${tono},${sat}%,${L}%)`); gr.addColorStop(.65,`hsl(${tono},${sat}%,${L*.92}%)`);
+    gr.addColorStop(1,`hsla(${tono},${sat}%,${L*.8}%,0)`);
+    t.fillStyle=gr; t.fillRect(0,0,48,48);
+    return {bola:m, texto:palabraSprite('Te amo',`hsl(${tono},${sat}%,${Math.min(88,L+26)}%)`)};
+  });
+}
+const musculo=paleta(354,75), arteria=paleta(2,88), vena=paleta(225,55), grasa=paleta(36,60);
+const blanco=palabraSprite('Norman','#fff'), rosa=palabraSprite('Te amo','#ff6fb5');
+
+// Curva suave que pasa por los puntos de control
+function curva(P,u){
+  const n=P.length-1, i=Math.min(n-1,Math.floor(u*n)), t=u*n-i;
+  const a=P[Math.max(0,i-1)], b=P[i], d=P[i+1], e=P[Math.min(n,i+2)];
+  return [0,1,2].map(k=>.5*(2*b[k]+(d[k]-a[k])*t+(2*a[k]-5*b[k]+4*d[k]-e[k])*t*t+(3*b[k]-a[k]-3*d[k]+e[k])*t*t*t));
+}
+const resta=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cruz=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const uno=a=>{const l=Math.hypot(...a)||1; return a.map(v=>v/l);};
+
+const puntos=[];
+function punto(p,n,color,tam,texto){
+  puntos.push({p,n,color,tam,texto,espera:Math.random(),o:[0,1,2].map(()=>(Math.random()-.5)*5)});
+}
+// Tubo 3D: sirve para el músculo y para cada vaso
+function tubo(P,radio,color,paso,tam,cada){
+  let largo=0; for(let i=1;i<P.length;i++) largo+=Math.hypot(...resta(P[i],P[i-1]));
+  const anillos=Math.ceil(largo/paso);
+  let cuenta=0;
+  for(let i=0;i<=anillos;i++){
+    const u=i/anillos, q=curva(P,u), r=radio(u);
+    const dir=uno(resta(curva(P,Math.min(1,u+.01)),curva(P,Math.max(0,u-.01))));
+    const a=uno(cruz(dir,Math.abs(dir[2])<.9?[0,0,1]:[1,0,0])), b=cruz(dir,a);
+    const lados=Math.max(6,Math.ceil(6.28*r/paso));
+    for(let j=0;j<lados;j++){
+      const v=(j+(i%2)/2)/lados*6.283;
+      const n=[0,1,2].map(k=>a[k]*Math.cos(v)+b[k]*Math.sin(v));
+      punto([q[0]+n[0]*r,q[1]+n[1]*r,q[2]+n[2]*r*.88],n,color,tam,++cuenta%(cada===999?3:2)===0);
+    }
+  }
+}
+const fijo=r=>()=>r;
+// Ventrículos (punta hacia abajo) y aurículas
+const eje=[[-.1,-.42,0],[-.06,-.1,.02],[.05,.25,.04],[.22,.6,.04],[.45,.95,.02]];
+const radioV=u=>.66*Math.pow(Math.max(0,1-Math.pow(u,2.1)),.65)*(.66+.34*Math.sin(Math.min(1,u*3.2)*1.571))+.025;
+tubo(eje,radioV,musculo,.082,.13,5);
+const gota=r=>u=>r*Math.sqrt(Math.sin(.15+u*2.84));
+tubo([[-.62,-.55,0],[-.55,-.3,.05],[-.38,-.02,.08]],gota(.3),musculo,.08,.12,5);
+tubo([[.5,-.5,-.12],[.42,-.3,.02],[.26,-.12,.14]],gota(.25),musculo,.08,.12,5);
+// Aorta y sus tres ramas
+tubo([[-.08,-.4,-.05],[-.14,-.82,0],[.02,-1.1,-.02],[.34,-1.08,-.2],[.46,-.75,-.38],[.42,-.1,-.45]],fijo(.17),arteria,.065,.1,6);
+[[[-.1,-1.02,0],[-.22,-1.32,.02],[-.3,-1.6,0]],[[.08,-1.13,-.03],[.08,-1.4,0],[.06,-1.64,0]],[[.27,-1.11,-.15],[.38,-1.36,-.16],[.52,-1.56,-.15]]]
+  .forEach(P=>tubo(P,fijo(.07),arteria,.05,.075,7));
+// Arteria pulmonar
+tubo([[.04,-.36,.3],[.07,-.66,.3],[.3,-.82,.14],[.66,-.86,.02],[.95,-.96,0]],fijo(.14),vena,.063,.095,6);
+tubo([[.14,-.73,.22],[-.05,-.9,-.22],[-.6,-.9,-.28],[-.92,-.98,-.25]],fijo(.095),vena,.06,.085,7);
+// Venas cavas y pulmonares
+tubo([[-.6,-1.45,-.05],[-.6,-.95,-.03],[-.58,-.5,0]],fijo(.13),vena,.063,.095,6);
+tubo([[-.42,-.05,-.2],[-.5,.3,-.38],[-.5,.75,-.42]],fijo(.13),vena,.063,.095,6);
+[-.48,-.24].forEach(y=>tubo([[.35,y,-.2],[.65,y-.02,-.25],[.95,y-.08,-.25]],fijo(.065),arteria,.048,.07,7));
+// Arterias y venas coronarias sobre la superficie
+function coronaria(ruta,color,r){
+  const P=ruta.map(([u,ang])=>{
+    const q=curva(eje,u), R=radioV(u)+.025;
+    return [q[0]+Math.sin(ang)*R, q[1], q[2]+Math.cos(ang)*R*.88];
+  });
+  tubo(P,u=>r*(1-u*.65),color,.026,.042,999);
+}
+[0,3.14].forEach(k=>{
+  coronaria([[.08,k+.1],[.3,k+.3],[.5,k+.15],[.7,k+.35],[.9,k+.3]],arteria,.045);
+  coronaria([[.1,k+.2],[.32,k+.45],[.55,k+.8],[.72,k+.8]],vena,.03);
+  coronaria([[.14,k-.1],[.2,k-.6],[.4,k-.9],[.65,k-1]],arteria,.035);
+  coronaria([[.34,k+.25],[.45,k-.15],[.66,k-.3]],grasa,.022);
+});
+
+// Corazón rosa interior
+const interior=[];
+for(let n=8, capa=1; capa>.15; capa-=.17) for(let i=0, m=Math.ceil(capa*26); i<m; i++){
+  const a=i/m*6.283, x=16*Math.sin(a)**3/36*capa;
+  const y=-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/36*capa;
+  const z=.17*Math.sqrt(1-capa*capa*.9);
+  interior.push([x,y+.1,z],[x,y+.1,-z]);
+}
+// Convierte la palabra grande "Norman" en puntos
+function crearNombre() {
+  const m = document.createElement('canvas'), t = m.getContext('2d');
+  m.width = 600; m.height = 180;
+  t.font = '900 150px Arial, sans-serif';
+  t.textAlign = 'center'; t.textBaseline = 'middle'; t.fillStyle = '#fff';
+  t.fillText('Norman', 300, 95, 580);
+  const datos = t.getImageData(0,0,600,180).data;
+  nombre = [];
+  for (let y = 0; y < 180; y += 8)
+    for (let x = (y%16 ? 5 : 0); x < 600; x += 11)
+      if (datos[(y*600+x)*4+3] > 128)
+        nombre.push({x:(x-300)/300, y:(y-95)/300,
+          ox:(Math.random()-.5)*4, oy:(Math.random()-.5)*4, espera:Math.random()});
+  return m;
+}
+const solido = crearNombre();
+
+
+function medir(){
+  DPR=Math.min(devicePixelRatio||1,2); W=innerWidth; H=innerHeight;
+  c.width=W*DPR; c.height=H*DPR; S=Math.min(W/2.5,H/3.4);
+}
+addEventListener('resize',medir); medir();
+let giro=0, antes=null, arrastre=null, inicio=null;
+c.onpointerdown=e=>{arrastre=e.clientX; c.setPointerCapture(e.pointerId);};
+c.onpointermove=e=>{if(arrastre!==null){giro+=(e.clientX-arrastre)*.01; arrastre=e.clientX;}};
+c.onpointerup=c.onpointercancel=()=>arrastre=null;
+const suave=v=>{v=Math.max(0,Math.min(1,v)); return 1-(1-v)**3;};
+
+function dibujar(ms){
+  inicio??=ms;
+  const t=(ms-inicio)/1800, dt=antes===null?0:(ms-antes)/1000; antes=ms;
+  if(arrastre===null) giro+=dt*(calma?.12:.4);
+  const fase=(ms/1000)%1.4, golpe=m=>Math.exp(-(((fase-m)/.08)**2));
+  const L=calma?1:1+.045*golpe(.2)+.028*golpe(.45);
+  const cos=Math.cos(giro), sin=Math.sin(giro), cx=W/2, cy=H/2+S*.3;
+  g.setTransform(DPR,0,0,DPR,0,0); g.clearRect(0,0,W,H);
+  function ver(x,y,z){
+    const X=x*cos+z*sin, Z=-x*sin+z*cos, f=4/(4-Z);
+    return {x:cx+X*L*S*f, y:cy+y*L*S*f, z:Z, f};
+  }
+  const lista=puntos.map(q=>{
+    const k=suave(t/2.2-q.espera*.7);
+    const v=ver(...q.p.map((a,i)=>a*k+q.o[i]*(1-k)));
+    const nx=q.n[0]*cos+q.n[2]*sin, nz=-q.n[0]*sin+q.n[2]*cos;
+    const luz=Math.max(0,-.45*nx-.5*q.n[1]+.72*nz);
+    v.s=q.color[Math.min(19,Math.floor((.08+luz*.62+luz**14*.3)*19))];
+    v.nz=nz; v.q=q; return v;
+  }).sort((a,b)=>a.z-b.z);
+  // Ventana translúcida al frente para ver el interior
+  const abre=suave(t-2.3);
+  function pinta(v){
+    const d=Math.hypot((v.x-cx)/(S*.72),(v.y-cy-S*.06)/(S*.55));
+    const alfa=v.z>0 ? 1-abre*.9*(1-suave((d-.6)/.55)) : 1;
+    // La forma la dibujan las palabras; debajo solo un tono muy tenue
+    const r=v.q.tam*S*v.f;
+    g.globalAlpha=alfa*.16; g.drawImage(v.s.bola,v.x-r/2,v.y-r/2,r,r);
+    if(v.q.texto){
+      const w=Math.max(.085,v.q.tam*1.25)*S*v.f, h=w*.35;
+      g.globalAlpha=alfa*(v.nz>0?1:.3);
+      g.drawImage(v.s.texto,v.x-w/2,v.y-h/2,w,h);
+    }
+  }
+  lista.filter(v=>v.z<=0).forEach(pinta);
+  const forma=suave((t-1.5)/2);
+  g.globalAlpha=forma*.9;
+  interior.map(p=>ver(p[0]*forma,p[1]*forma,p[2]*forma)).sort((a,b)=>a.z-b.z)
+    .forEach(v=>g.drawImage(rosa,v.x-S*.07,v.y-S*.025,S*.14*v.f,S*.049*v.f));
+  lista.filter(v=>v.z>0).forEach(pinta);
+  // Norman, siempre de frente
+  const ancho=S*1.45, ny=cy+S*.06;
+  g.globalAlpha=.8*suave((t-4.2)/1.5); g.shadowColor='#000'; g.shadowBlur=10;
+  g.drawImage(solido,cx-ancho/2,ny-ancho*95/600,ancho,ancho*.3); g.shadowBlur=0;
+  const wn=ancho*.068;
+  for(const p of nombre){
+    const k=suave((t-2.3)/2-p.espera*.5);
+    if(!k) continue;
+    g.globalAlpha=k;
+    g.drawImage(blanco,cx+(p.x*k+p.ox*(1-k))*ancho/2-wn/2,ny+(p.y*k+p.oy*(1-k))*ancho/2-wn*.16,wn,wn*.32);
+  }
+  g.globalAlpha=1;
+  requestAnimationFrame(dibujar);
+}
+requestAnimationFrame(dibujar);
+</script>
+</body>
+</html>
